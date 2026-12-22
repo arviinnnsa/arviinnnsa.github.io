@@ -78,8 +78,8 @@
   function relight() {
     const d = new Date(); L.h = d.getHours() + d.getMinutes() / 60; L.v = lightState(L.h, L.wx);
     document.querySelectorAll("svg.scene").forEach(paint);
-    document.body.classList.toggle("rd-dark", L.v.dark);
-    document.body.classList.toggle("rd-light", !L.v.dark);
+    document.body.classList.toggle("rd-dark", !SC || L.v.dark);
+    document.body.classList.toggle("rd-light", !!SC && !L.v.dark);
   }
   const WMAP = c => c <= 1 ? "clear" : c <= 3 ? "clouds" : c <= 48 ? "fog" : ((c >= 71 && c <= 77) || c === 85 || c === 86) ? "snow" : "rain";
   async function weather() {
@@ -92,8 +92,7 @@
     relight();
   }
   try { const c = JSON.parse(localStorage.getItem("ap-wx") || "null"); if (c && Date.now() - c.at < 6 * 3600e3) Object.assign(L, { wx: c.wx, rise: c.rise, set: c.set }); } catch (e) {}
-  relight(); weather();
-  setInterval(relight, 60000); setInterval(weather, 30 * 60000);
+  relight(); if (SC) { weather(); setInterval(relight, 60000); setInterval(weather, 30 * 60000); }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) relight(); });
   window.__rdLight = (h, wx) => { L.h = h; if (wx) L.wx = wx; L.v = lightState(h, L.wx); document.querySelectorAll("svg.scene").forEach(paint); document.body.classList.toggle("rd-dark", L.v.dark); document.body.classList.toggle("rd-light", !L.v.dark); };
 
@@ -178,9 +177,11 @@
     return nx ? `Next · ${A.relDay(n.key, nx.start.slice(0, 10)).replace(/day$/, "")} ${A.t12(A.minOf(nx.start))}` : "";
   }
   function courseStats(key, n) {
-    const isC = window.STUDY && window.STUDY[key];
+    let isC = window.STUDY && window.STUDY[key];
     const nx = A.EV.filter(e => (A.classify(e).course === key || A.classify(e).key === key) && A.isAhead(e, n))[0];
     const nxt = nx ? (nx.start.slice(0, 10) === n.key ? A.t12(A.minOf(nx.start)) : A.DOW[A.dateOf(nx.start.slice(0, 10)).getDay()]) : "—";
+    if (isC && nx) { const m = nx.title.match(A.COURSE); if (m && isC.code !== m[1] + " " + m[2]) isC = null; }
+    if (!isC && nx && A.classify(nx).course === key) { const m = nx.title.match(A.COURSE); return [[m[2], "course"], [nxt, "next class"], [A.t12(A.minOf(nx.start)), "starts"]]; }
     if (isC) {
       const g = (A.ST.grades || {})[key];
       const due = (A.DUE || []).filter(([c, d]) => c === key && d >= n.key && A.diffDays(n.key, d) <= 14).length;
@@ -228,7 +229,7 @@
 
   /* ---------------- 3 · Schedule ---------------- */
   function decorateGrid() {
-    const cal = q("#cal"); if (!cal || !A.S || A.S.view === "list") return;
+    const cal = q("#cal"); if (!cal || !A.S || A.S.view === "list" || A.S.view === "month") return;
     const ds = A.days(), cols = cal.querySelectorAll(".grid .col");
     cols.forEach((col, di) => {
       const k = ds[di]; if (!k) return;
